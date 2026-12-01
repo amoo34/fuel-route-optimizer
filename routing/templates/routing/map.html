@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fuel Route Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, sans-serif; color: #1a1a1a; background: #fff; }
+    #map { position: absolute; inset: 0 360px 0 0; }
+    aside { position: absolute; top: 0; right: 0; bottom: 0; width: 360px; overflow-y: auto; padding: 16px; box-sizing: border-box; border-left: 1px solid #ddd; }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    .muted { color: #666; }
+    .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+    .totals div { background: #f4f5f7; border-radius: 6px; padding: 8px; }
+    .totals b { display: block; font-size: 18px; }
+    ol { padding-left: 20px; } li { margin-bottom: 10px; }
+    .error { padding: 24px; color: #b00020; }
+    @media (max-width: 720px) { #map { inset: 0 0 50% 0; } aside { top: 50%; width: 100%; border: 0; } }
+  </style>
+</head>
+<body>
+{% if error %}
+  <p class="error">{{ error }}</p>
+{% else %}
+  <div id="map"></div>
+  <aside>
+    <h1>{{ plan.start.label }} → {{ plan.finish.label }}</h1>
+    <div class="muted">{{ plan.summary.distance_miles }} mi · {{ plan.summary.drive_time_hours }} h driving</div>
+    <div class="totals">
+      <div><span class="muted">Fuel cost</span><b>${{ plan.summary.total_fuel_cost }}</b></div>
+      <div><span class="muted">Stops</span><b>{{ plan.summary.fuel_stops }}</b></div>
+      <div><span class="muted">Gallons bought</span><b>{{ plan.summary.gallons_purchased }}</b></div>
+      <div><span class="muted">Avg $/gal</span><b>{{ plan.summary.average_price_paid|default:"–" }}</b></div>
+    </div>
+    <ol>
+      {% for s in plan.fuel_stops %}
+        <li><b>{{ s.name }}</b><br>
+          <span class="muted">{{ s.city }}, {{ s.state }} · mile {{ s.mile_marker }}</span><br>
+          {{ s.gallons }} gal × ${{ s.price_per_gallon }} = <b>${{ s.cost }}</b></li>
+      {% empty %}
+        <li class="muted">No stop needed: the trip fits in one tank.</li>
+      {% endfor %}
+    </ol>
+  </aside>
+  {{ plan|json_script:"plan-data" }}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const plan = JSON.parse(document.getElementById("plan-data").textContent);
+    const map = L.map("map");
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18, attribution: "&copy; OpenStreetMap contributors",
+    }).addTo(map);
+    const line = L.geoJSON(plan.route, { style: { color: "#2563eb", weight: 5 } });
+    map.fitBounds(line.getBounds(), { padding: [20, 20] });  // the map needs a view before vector layers
+    line.addTo(map);
+    L.circleMarker([plan.start.lat, plan.start.lng], { radius: 8, color: "#16a34a", fillOpacity: 1 })
+      .bindPopup("Start: " + plan.start.label).addTo(map);
+    L.circleMarker([plan.finish.lat, plan.finish.lng], { radius: 8, color: "#dc2626", fillOpacity: 1 })
+      .bindPopup("Finish: " + plan.finish.label).addTo(map);
+    plan.fuel_stops.forEach((s) => {
+      L.marker([s.location.lat, s.location.lng]).addTo(map).bindPopup(
+        `<b>${s.stop}. ${s.name}</b><br>${s.city}, ${s.state}<br>$${s.price_per_gallon}/gal · ${s.gallons} gal · $${s.cost}`
+      );
+    });
+  </script>
+{% endif %}
+</body>
+</html>

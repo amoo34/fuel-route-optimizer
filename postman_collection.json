@@ -1,0 +1,57 @@
+{
+  "info": {
+    "name": "Fuel Route Optimizer",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{ "key": "base", "value": "http://127.0.0.1:8000" }],
+  "item": [
+    {
+      "name": "Plan trip (GET) - New York to Los Angeles",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base}}/api/route/?start=New York, NY&finish=Los Angeles, CA",
+          "host": ["{{base}}"],
+          "path": ["api", "route", ""],
+          "query": [
+            { "key": "start", "value": "New York, NY" },
+            { "key": "finish", "value": "Los Angeles, CA" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Plan trip (POST) - Chicago to Houston",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Houston, TX\"\n}" },
+        "url": { "raw": "{{base}}/api/route/", "host": ["{{base}}"], "path": ["api", "route", ""] }
+      }
+    },
+    {
+      "name": "Plan trip (POST) - coordinates",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"start\": \"47.6062,-122.3321\",\n  \"finish\": \"25.7617,-80.1918\"\n}" },
+        "url": { "raw": "{{base}}/api/route/", "host": ["{{base}}"], "path": ["api", "route", ""] }
+      }
+    },
+    {
+      "name": "Map view (HTML)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base}}/api/route/map/?start=New York, NY&finish=Los Angeles, CA",
+          "host": ["{{base}}"],
+          "path": ["api", "route", "map", ""],
+          "query": [
+            { "key": "start", "value": "New York, NY" },
+            { "key": "finish", "value": "Los Angeles, CA" }
+          ]
+        }
+      }
+    }
+  ]
+}
