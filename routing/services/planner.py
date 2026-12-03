@@ -14,6 +14,7 @@ from .osrm import get_route
 from .stations import get_station_index
 
 SAMPLE_STEP_MILES = 0.5  # route resolution for station matching
+START_PRICE_MILES = 25  # the starting tank is priced at the cheapest station this close to the start
 MAP_STEP_MILES = 2.0  # route resolution returned to clients (keeps the payload small)
 
 
@@ -87,6 +88,8 @@ def plan_trip(start: str, finish: str, stop_penalty: float | None = None) -> dic
     total_cost = sum(p.cost for p in purchases)
     gallons_bought = sum(p.gallons for p in purchases)
     gallons_used = route.distance_miles / cfg["MILES_PER_GALLON"]
+    starting_fuel = _price_starting_fuel(candidates, max(gallons_used - gallons_bought, 0.0), index)
+    trip_cost = None if starting_fuel["cost"] is None else round(total_cost + starting_fuel["cost"], 2)
 
     result = {
         "start": _location_json(origin),
@@ -98,8 +101,10 @@ def plan_trip(start: str, finish: str, stop_penalty: float | None = None) -> dic
             "gallons_used": round(gallons_used, 2),
             "gallons_purchased": round(gallons_bought, 2),
             "total_fuel_cost": round(total_cost, 2),
+            "total_trip_fuel_cost": trip_cost,
             "average_price_paid": round(total_cost / gallons_bought, 3) if gallons_bought else None,
         },
+        "starting_fuel": starting_fuel,
         "fuel_stops": stops,
         "route": {
             "type": "Feature",
@@ -117,7 +122,8 @@ def plan_trip(start: str, finish: str, stop_penalty: float | None = None) -> dic
             "stop_penalty_usd": stop_penalty,
             "note": (
                 "The vehicle leaves with a full tank, so total_fuel_cost is what is spent at the stops "
-                "listed; it buys only what it needs to finish. Stops minimise fuel cost plus "
+                "listed; it buys only what it needs to finish. total_trip_fuel_cost also prices the "
+                "starting fuel the trip uses (see starting_fuel). Stops minimise fuel cost plus "
                 "stop_penalty_usd per stop (not included in total_fuel_cost). Stations are placed at "
                 "their town centre."
             ),
@@ -132,6 +138,31 @@ def plan_trip(start: str, finish: str, stop_penalty: float | None = None) -> dic
     }
     cache.set(cache_key, result)
     return result
+
+
+def _price_starting_fuel(candidates, gallons: float, index) -> dict:
+    """Price the fuel burned from the starting tank, as if bought near the start.
+
+    Uses the cheapest station in the first START_PRICE_MILES, else the first one on the route.
+    """
+    nearby = [c for c in candidates if c.mile <= START_PRICE_MILES]
+    if nearby:
+        station = min(nearby, key=lambda c: (c.price, c.mile))
+    else:
+        station = min(candidates, key=lambda c: (c.mile, c.price), default=None)
+    fuel = {"gallons": round(gallons, 2), "price_per_gallon": None, "cost": None, "priced_at": None}
+    if station:
+        s, _ = station.ref
+        fuel["price_per_gallon"] = round(station.price, 3)
+        fuel["cost"] = round(gallons * station.price, 2)
+        fuel["priced_at"] = {
+            "opis_id": int(index.ids[s]),
+            "name": index.names[s],
+            "city": index.cities[s],
+            "state": index.states[s],
+            "mile_marker": round(station.mile, 1),
+        }
+    return fuel
 
 
 def _location_json(loc):

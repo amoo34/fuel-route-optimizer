@@ -46,8 +46,10 @@ Real response for New York to Los Angeles (route coordinates trimmed):
   "summary": {
     "distance_miles": 2810.5, "drive_time_hours": 50.31, "fuel_stops": 6,
     "gallons_used": 281.05, "gallons_purchased": 231.0,
-    "total_fuel_cost": 705.51, "average_price_paid": 3.054
+    "total_fuel_cost": 705.51, "total_trip_fuel_cost": 860.61, "average_price_paid": 3.054
   },
+  "starting_fuel": { "gallons": 50.05, "price_per_gallon": 3.099, "cost": 155.1,
+                     "priced_at": { "name": "7-ELEVEN #40084", "city": "Palisades Park", "state": "NJ", "...": "..." } },
   "fuel_stops": [
     { "stop": 1, "opis_id": 72445, "name": "SHEETZ #639", "address": "I-80 Exit 223",
       "city": "Youngstown", "state": "OH", "location": { "lat": 41.09909, "lng": -80.6459 },
@@ -79,6 +81,7 @@ The map comes back in two forms:
    - `City, ST` is looked up in a gazetteer built from the US Census Gazetteer (`data/us_places.csv`, 47k places).
    - `lat,lng` is parsed directly.
    - Only free-form addresses go to Nominatim (OpenStreetMap), and those results are cached.
+   - Locations outside the USA are rejected. Coordinates are checked offline against the Census outline (`data/us_boundary.json`), with a half-mile tolerance for piers and waterfronts. Nominatim results must be in the US.
 2. **One routing call.** OSRM (`router.project-osrm.org`) is free and needs no key. It returns the full route geometry, distance and duration. Routes are cached.
 3. **Finding stations on the route, in about 40 ms.** At load time, each truck stop in the price file is geocoded to its town:
    - Census first, then a committed Nominatim cache for the ~170 unincorporated towns the Census lacks.
@@ -94,7 +97,8 @@ The map comes back in two forms:
    **Why the stop penalty.** The pure cheapest plan (`stop_penalty=0`) for New York to Los Angeles has 18 stops, several buying under 2 gallons to save a few cents. The default of $5 per stop gives 6 stops for $7.04 more, +1%. Five stops is the minimum possible for 2,810 miles. The penalty only steers the choice of stops; it is never added to `total_fuel_cost`.
 
 ### Assumptions
-- The vehicle leaves with a **full tank**, which is the standard formulation. `total_fuel_cost` is the money spent at the listed stops, and the vehicle buys only what it needs to reach the finish. So a trip under 500 miles needs no stop and costs $0.
+- The vehicle leaves with a **full tank**, which is the standard formulation. `total_fuel_cost` is the money spent at the listed stops, and the vehicle buys only what it needs to reach the finish. So a trip under 500 miles needs no stop and `total_fuel_cost` is $0.
+- **`total_trip_fuel_cost`** prices every gallon the trip burns. It adds the fuel used from the starting tank, priced at the cheapest station in the first 25 miles of the route (or the first station on it). Dallas to Houston: $0 spent at stops, $65.65 for the whole trip.
 - Station coordinates are town centres, because the CSV has highway-exit addresses rather than coordinates. That's why there's a 10-mile corridor.
 - Range, mpg, corridor width and the default stop penalty are set in `FUEL_PLANNER` in `config/settings.py`.
 
@@ -103,6 +107,7 @@ The map comes back in two forms:
 ```
 routing/services/
   geocoding.py   start/finish -> coordinates (offline first)
+  boundary.py    is a point inside the USA? (offline)
   osrm.py        the single routing API call (cached)
   stations.py    station arrays held in memory, loaded once per process
   planner.py     route -> stations on route -> optimiser -> response
@@ -110,4 +115,5 @@ routing/services/
 routing/management/commands/
   load_fuel_stations.py   CSV -> DB (+ --nominatim for towns the Census lacks)
   build_us_places.py      regenerates data/us_places.csv from the Census Gazetteer
+  build_us_boundary.py    regenerates data/us_boundary.json from the Census outline
 ```
