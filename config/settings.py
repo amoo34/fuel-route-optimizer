@@ -74,6 +74,10 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_USER": None,
 }
 
+# The map page loads OpenStreetMap tiles, which are refused ("403 Access blocked") without a Referer.
+# Django's default policy, "same-origin", strips it; this one sends only our origin cross-site.
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True

@@ -52,6 +52,11 @@ class TripPlanApiTests(TestCase):
         self.assertEqual(self.client.get(body["map_url"]).status_code, 200)
         self.assertEqual(osrm.call_count, 1)
 
+    def test_map_page_lets_browser_send_referer_to_tile_server(self):
+        # OpenStreetMap blocks tile requests without a Referer; Django's default "same-origin" strips it.
+        resp = self.client.get("/api/route/map/")
+        self.assertEqual(resp.headers["Referrer-Policy"], "strict-origin-when-cross-origin")
+
     def test_rejects_locations_outside_usa(self):
         resp = self.client.get("/api/route/", {"start": "51.5,-0.12", "finish": "45,-97"})
         self.assertEqual(resp.status_code, 400)
